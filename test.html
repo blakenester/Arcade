@@ -1,0 +1,60 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Arcade test</title></head><body style="background:#222;color:#0f0;margin:0">
+<canvas id="game" width="800" height="600"></canvas><pre id="out" style="font-size:11px">running...</pre>
+<script src="js/core.js"></script>
+<script src="js/games/galaga.js"></script><script src="js/games/invaders.js"></script><script src="js/games/galaxian.js"></script><script src="js/games/asteroids.js"></script><script src="js/games/phoenix.js"></script><script src="js/games/defender.js"></script><script src="js/games/missilecommand.js"></script><script src="js/games/nucleardefence.js"></script><script src="js/games/citydefence.js"></script><script src="js/games/pacman.js"></script><script src="js/games/donkeykong.js"></script><script src="js/games/centipede.js"></script><script src="js/games/frogger.js"></script><script src="js/games/arkanoid.js"></script><script src="js/games/tetris.js"></script><script src="js/games/pinball.js"></script><script src="js/games/racing.js"></script><script src="js/games/towerdefence.js"></script><script src="js/games/snake.js"></script><script src="js/games/zombies.js"></script>
+<script>
+// Usage: test.html?test            -> smoke test every registered game
+//        test.html?test&game=ID&frames=N&mode=M&strategy=mash|random|idle&shot=1 -> run one game, leave canvas on screen (for screenshots)
+//        add &title=1 to screenshot the title screen (&panel=instr|scores|ach for panels); &launcher=1 for the launcher
+const Q = new URLSearchParams(location.search); const T = Arcade.test; Arcade.boot();
+const KEYS = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyZ','KeyX','Enter'];
+const errs = []; window.addEventListener('error', e => errs.push('window.onerror: ' + e.message));
+function run(id, mode, frames, strat) {
+  const def = T.games.find(g => g.id === id); const res = { id, mode, ok: true, notes: [] };
+  try {
+    T.start(id, mode); const held = {};
+    for (let f = 0; f < frames; f++) {
+      if (strat === 'random') { if (Math.random() < 0.15) { const k = KEYS[Math.random() * KEYS.length | 0]; if (held[k]) { T.release(k); held[k] = 0; } else { T.press(k); held[k] = 1; } } if (Math.random() < 0.05) T.click(Math.random() * 800, Math.random() * 570); if (Math.random() < 0.05) T.release_mouse(); T.moveMouse(Math.random() * 800, Math.random() * 570); }
+      else if (strat === 'mash') { T.press('Space'); T.press('KeyZ'); T.release((f / 40 | 0) % 2 ? 'ArrowLeft' : 'ArrowRight'); T.press((f / 40 | 0) % 2 ? 'ArrowRight' : 'ArrowLeft'); if (f % 90 === 0) { T.press('ArrowUp'); } else T.release('ArrowUp'); T.moveMouse(400 + 300 * Math.sin(f / 30), 200 + 150 * Math.cos(f / 47)); if (f % 20 === 0) T.click(400 + 300 * Math.sin(f / 30), 200 + 150 * Math.cos(f / 47)); else if (f % 20 === 5) T.release_mouse(); }
+      T.step(1 / 60, f % 8 !== 0);
+      if (T.state !== 'play') { res.notes.push('ended at frame ' + f + ' state=' + T.state + ' score=' + T.score); break; }
+    }
+    for (const k of KEYS) T.release(k);
+    res.score = T.score;
+    if (T.state === 'play') T.forceOver();
+    for (let i = 0; i < 200; i++) T.step(1 / 60, true);
+    if (T.state === 'entry') { T.key('Enter'); } T.step(1 / 60);
+    if (T.state !== 'over') res.notes.push('did not reach over screen: ' + T.state);
+    // restart works
+    T.start(id, mode); for (let i = 0; i < 30; i++) T.step(1 / 60, true);
+    // pause toggling
+    T.key('KeyP'); T.step(1 / 60); if (T.state !== 'pause') res.notes.push('pause failed'); T.key('KeyP'); T.step(1 / 60);
+  } catch (e) { res.ok = false; res.notes.push('EXC ' + e.stack); }
+  const ee = T.errors(); if (ee.length) { res.ok = false; res.notes.push('errors: ' + ee.join(' | ')); T.errors().length = 0; }
+  return res;
+}
+setTimeout(() => {
+  const out = document.getElementById('out'); const id = Q.get('game');
+  if (id) {
+    const def = T.games.find(g => g.id === id); if (!def) { out.textContent = 'NO SUCH GAME ' + id; return; }
+    if (Q.get('launcher')) { for (let i = 0; i < 5; i++) T.step(.016); out.textContent = 'launcher'; return; }
+    if (Q.get('title')) { T.openTitle(id); if (Q.get('panel')) T.openPanel(Q.get('panel')); T.step(.016); }
+    else { const strat = Q.get('strategy') || 'mash'; const frames = +Q.get('frames') || 300; const mode = Q.get('mode') || def.modes[0].id;
+      T.start(id, mode); for (let f = 0; f < frames; f++) { if (strat === 'mash') { T.press('Space'); T.press('KeyZ'); T.press((f / 40 | 0) % 2 ? 'ArrowRight' : 'ArrowLeft'); T.release((f / 40 | 0) % 2 ? 'ArrowLeft' : 'ArrowRight'); T.moveMouse(400 + 300 * Math.sin(f / 30), 200 + 150 * Math.cos(f / 47)); if (f % 20 === 0) T.click(400 + 300 * Math.sin(f / 30), 200 + 150 * Math.cos(f / 47)); } T.step(1 / 60, f < frames - 1); } }
+    out.textContent = 'shot ' + id + ' errors=' + JSON.stringify(T.errors().concat(errs)); return;
+  }
+  const ids = ['galaga','invaders','galaxian','asteroids','phoenix','defender','missilecommand','nucleardefence','citydefence','pacman','donkeykong','centipede','frogger','arkanoid','tetris','pinball','racing','towerdefence','snake','zombies'];
+  const r = []; r.push('registered games: ' + T.games.length + ' (must be 20)');
+  const only = Q.get('only'); 
+  for (const id of ids) {
+    if (only && only.split(',').indexOf(id) < 0) continue;
+    const def = T.games.find(g => g.id === id); if (!def) { r.push('MISSING ' + id); continue; }
+    const meta = []; if (def.achievements.length < 5) meta.push('only ' + def.achievements.length + ' achievements (want >=5)'); if (!def.music || !def.music.lead) meta.push('no music'); if (!def.instructions.length) meta.push('no instructions'); if (!def.controls.length) meta.push('no controls');
+    r.push((meta.length ? 'META ' + id + ': ' + meta.join('; ') : 'meta ok ' + id));
+    for (const m of def.modes) for (const s of ['mash', 'random', 'idle']) { const x = run(id, m.id, 2400, s); r.push((x.ok && x.notes.every(n => !/failed|did not/.test(n)) ? 'PASS ' : 'FAIL ') + id + '/' + m.id + '/' + s + ' score=' + x.score + ' ' + x.notes.join(' ; ')); }
+    // title + launcher render
+    try { T.step(.016); } catch (e) { r.push('FAIL render ' + e); }
+  }
+  out.textContent = r.join('\n') + '\nDONE';
+}, 50);
+</script></body></html>
